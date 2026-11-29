@@ -22,7 +22,6 @@ const appBasePath = new URL(".", document.currentScript.src).pathname;
 const scrollPositions = new Map();
 const overlayStates = new Map();
 const mirrorImages = [
-    "20251224_114358.jpg",
     "20251129_130420.jpg",
     "20251212_172744.jpg",
     "20260113_121413.jpg",
@@ -47,6 +46,7 @@ const mirrorImages = [
     "20251123_113154.jpg",
     "20251228_135902.jpg",
     "20251215_215514 (1).jpg",
+    "20251224_114358.jpg",
     "20251208_140551.jpg",
     "20260105_115907.jpg",
     "20251227_162033.jpg",
@@ -113,11 +113,6 @@ const mirrorImageSketch = [
     "          .... . .... ...     .    . ..... ... .. ..."
 ];
 const o5TextOptions = ["gnome ...", "yyyyyyyyyyyyyy", "chome."];
-const eroticsTextOptions = [
-    "not yet\n:::::::::::::::::::::",
-    "but i have many unrealized ideas for erotics\n:::::::::::::::::::::",
-    "if you want to collab, please contact me\n:::::::::::::::::::::"
-];
 
 function startSequentialImageLoading(root = document) {
     const images = Array.from(root.querySelectorAll("img[data-sequential-src]"));
@@ -275,13 +270,10 @@ function restoreScrollAfterLoading(content, page, savedScroll) {
     }
 }
 
-function cycleEroticsText(element) {
-    const nextIndex = (Number(element.dataset.index) + 1) % eroticsTextOptions.length;
+function flashEroticsText(element) {
     element.classList.remove("flash-red");
     void element.offsetWidth;
     element.classList.add("flash-red");
-    element.dataset.index = String(nextIndex);
-    element.textContent = eroticsTextOptions[nextIndex];
 }
 
 function syncMobileViewport() {
@@ -735,14 +727,7 @@ function renderMirrorContent() {
     const mirrorImage = (filename) =>
         `${appBasePath}pic/mirror/left1/${encodeURIComponent(filename)}`;
 
-    const shuffledMirrorImages = [...mirrorImages];
-    for (let index = shuffledMirrorImages.length - 1; index > 0; index -= 1) {
-        const randomIndex = Math.floor(Math.random() * (index + 1));
-        [shuffledMirrorImages[index], shuffledMirrorImages[randomIndex]] =
-            [shuffledMirrorImages[randomIndex], shuffledMirrorImages[index]];
-    }
-
-    return shuffledMirrorImages.map((filename) => {
+    return mirrorImages.map((filename) => {
         const image = mirrorImage(filename);
         return `
 <div class="mirror-item" data-image-filename="${filename}">
@@ -1950,18 +1935,11 @@ function showPage(page, link, updateUrl = true) {
         }
 
 
-        /* e */
+        /* e and m */
 
-        if (page === "e") {
-            content.innerHTML = `<button type="button" class="erotics-text" data-index="0"
-                onclick="cycleEroticsText(this)">${eroticsTextOptions[0]}</button>`;
-        }
-
-
-        /* m */
-
-        if (page === "m") {
-            content.innerHTML = "";
+        if (page === "e" || page === "m") {
+            content.innerHTML = `<button type="button" class="erotics-text"
+                onclick="flashEroticsText(this)">not yet\n:::::::::::::::::::</button>`;
         }
 
 
