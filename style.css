@@ -383,6 +383,10 @@ nav .nav-static {
     overflow: visible;
 }
 
+.w-image-one-border .symbol-circle[hidden] {
+    display: none;
+}
+
 .w-image-one-border .symbol-circle > i {
     font-style: normal;
     line-height: 1.15em;

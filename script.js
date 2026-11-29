@@ -804,8 +804,7 @@ function renderWContent() {
         ["20250518_233200.jpg", { threeOAccent: true, threeMovingOs: true }],
         ["20250601_210220.jpg", { threeOAccent: true, threeMovingOs: true }],
         ["20250601_210641.jpg", { threeOAccent: true, threeMovingOs: true }],
-        // Circle of o's that drifts down and re-enters from the top
-        ["20240422_002550.jpg", { movingCircle: true }],
+        ["20240422_002550.jpg", { circle: true }],
         ["20250622_211727.jpg", { threeOAccent: true, accentPosition: "right", singleMovingO: true }],
         ["20250616_212118.jpg", { threeOAccent: true, threeMovingOs: true }],
         // Three moving o's on last image
@@ -896,7 +895,7 @@ function renderWContent() {
         hasMovingOAccent,
         withSingleMovingO,
         withThreeMovingOs,
-        features.movingCircle || false
+        features.circle || false
     )}
  </div>`
                         : "";
@@ -979,36 +978,20 @@ function wCircleMarkup() {
         const [row, col] = cell.split(",").map(Number);
         return `<i style="grid-area:${row + 1}/${col + 1}">o</i>`;
     }).join("");
-    return `<span class="symbol-circle-clip"><span class="symbol-circle" data-line="0">${markup}</span></span>`;
+    return `<span class="symbol-circle-clip"><span class="symbol-circle">${markup}</span></span>`;
 }
 
-// The circle is 18x18 square cells. Its centre starts 11 cells from the picture's right edge and 13 cells
-// from its top. It drifts down one row per click and left one column every
-// 3 rows, and re-enters from the top at its starting column.
-function setWCircleLine(circle, line) {
+// The circle's centre is 11 cells from the right edge and 13 cells from the top.
+function setWCirclePosition(circle) {
     const size = 18;
     const clip = circle.parentElement;
     const lineHeight = parseFloat(getComputedStyle(clip).fontSize) * 1.15;
-    const rows = Math.max(1, Math.round(clip.clientHeight / lineHeight));
     const cols = Math.max(size, Math.round(clip.clientWidth / lineHeight));
-    const cycle = rows + size;
-    const startRow = 13 - size / 2;
-    const startColumn = cols - 11 - size / 2;
-    const entryOffset = startRow + size;
-    const position = line + entryOffset;
-    const step = position % cycle;
-    const shift = position < cycle ? line : step;
-    const column = startColumn - Math.floor(shift / 3);
-    circle.dataset.line = String(line);
-    circle.style.top = `${(step - size) * 1.15}em`;
-    circle.style.left = `${column * 1.15}em`;
+    circle.style.top = `${(13 - size / 2) * 1.15}em`;
+    circle.style.left = `${(cols - 11 - size / 2) * 1.15}em`;
 }
 
 function setWMovingAccentLine(movingAccent, line) {
-    if (movingAccent.classList.contains("symbol-circle")) {
-        setWCircleLine(movingAccent, line);
-        return;
-    }
     const overlay = movingAccent.closest(".w-image-ones");
     const lineHeight = parseFloat(getComputedStyle(overlay).fontSize) * 1.15;
     const rows = Math.max(1, Math.round(overlay.clientHeight / lineHeight));
@@ -1029,7 +1012,7 @@ function toggleWImageFromText(overlay) {
     void description.offsetWidth;
     description.classList.add("flash-red");
 
-    const movingAccent = overlay.querySelector(".symbol-accent--moving, .symbol-accent--single-moving, .symbol-accent--triple-moving, .symbol-circle");
+    const movingAccent = overlay.querySelector(".symbol-accent--moving, .symbol-accent--single-moving, .symbol-accent--triple-moving");
     if (movingAccent) {
         const nextLine = Number(movingAccent.dataset.line || 0) + 1;
         setWMovingAccentLine(movingAccent, nextLine);
@@ -1109,6 +1092,10 @@ function toggleWImageSymbol(overlay) {
                 // Hide non-moving accents only when symbol is not baseSymbol
                 accent.hidden = !isMovingAccent && nextSymbol !== overlay.dataset.baseSymbol;
             });
+        const circle = overlay.querySelector(".symbol-circle");
+        if (circle) {
+            circle.hidden = nextSymbol !== overlay.dataset.baseSymbol;
+        }
         overlay.dataset.symbol = nextSymbol;
         overlay.classList.remove("flash-red");
         
@@ -1883,25 +1870,31 @@ function showPage(page, link, updateUrl = true) {
                     const overlay = item.querySelector(".w-image-ones");
                     const savedState = overlayStates.get(filename);
 
-                    const circle = overlay && overlay.querySelector(".symbol-circle, .symbol-accent--moving, .symbol-accent--single-moving, .symbol-accent--triple-moving");
+                    const circle = overlay && overlay.querySelector(".symbol-circle");
                     if (circle) {
-                        const placeCircle = () => setWMovingAccentLine(
-                            circle,
-                            Number((overlayStates.get(filename) || {}).movingLine || 0)
-                        );
+                        const placeCircle = () => setWCirclePosition(circle);
                         placeCircle();
                         const circleImage = item.querySelector("img");
                         if (circleImage) {
                             circleImage.addEventListener("load", placeCircle);
                         }
+                        circle.hidden = !!savedState && savedState.symbol !== undefined
+                            && savedState.symbol !== overlay.dataset.baseSymbol;
+                    }
+                    const movingAccent = overlay && overlay.querySelector(".symbol-accent--moving, .symbol-accent--single-moving, .symbol-accent--triple-moving");
+                    if (movingAccent) {
+                        const placeAccent = () => setWMovingAccentLine(
+                            movingAccent,
+                            Number((overlayStates.get(filename) || {}).movingLine || 0)
+                        );
+                        placeAccent();
+                        const accentImage = item.querySelector("img");
+                        if (accentImage) {
+                            accentImage.addEventListener("load", placeAccent);
+                        }
                     }
                     
                     if (overlay && savedState) {
-                        const movingAccent = overlay.querySelector(".symbol-accent--moving, .symbol-accent--single-moving, .symbol-accent--triple-moving");
-                        if (movingAccent && savedState.movingLine !== undefined) {
-                            setWMovingAccentLine(movingAccent, savedState.movingLine);
-                        }
-
                         // Restore symbol state
                         if (savedState.symbol !== undefined && overlay.dataset.symbol !== savedState.symbol) {
                             overlay.dataset.symbol = savedState.symbol;
