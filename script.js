@@ -789,9 +789,10 @@ function renderWContent() {
     // Map filename to special features (overlays, accents, grids)
     const wImageSpecialFeatures = new Map([
         // O fill with flower outline
-        ["20250329_001636.jpg", { oFlowerOverlay: true }],
         ["20250518_195425.jpg", { oFlowerOverlay: true }],
+        ["20240509_234712.jpg", { oFlowerOverlay: true }],
         // Three O accents that move down and left
+        ["20250329_001636.jpg", { threeOAccent: true, threeMovingOs: true }],
         ["P1322318 (1).JPG", { bottomHeavyOutline: true, threeOAccent: true, accentPosition: "center-right", threeMovingOs: true }],
         ["20240605_014712.jpg", { threeOAccent: true, threeMovingOs: true }],
         ["20250211_214418.jpg", { threeOAccent: true, accentPosition: "center-right", threeMovingOs: true }],
@@ -1594,7 +1595,9 @@ function fitSubNavigation() {
         const firstRowItems = mainItems.filter((item) => item.getBoundingClientRect().top === firstRowTop);
         const lastFirstRowItem = firstRowItems[firstRowItems.length - 1];
         staticItem.style.left = `${lastFirstRowItem.getBoundingClientRect().right - mainNav.getBoundingClientRect().left + gap}px`;
-        document.getElementById("sub-nav").style.top = `${47 + lastRowTop - firstRowTop}px`;
+        const wrapOffset = lastRowTop - firstRowTop;
+        document.getElementById("sub-nav").style.top = `${47 + wrapOffset}px`;
+        document.getElementById("content").style.setProperty("--main-nav-wrap-offset", `${wrapOffset}px`);
     }
 
     subNavs.forEach((subNav) => {

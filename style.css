@@ -103,6 +103,12 @@ nav .nav-static {
     overflow-x: clip;
 }
 
+#content > .print-item:first-child,
+#content > .w-item:first-child,
+#content > .mirror-item:first-child {
+    padding-top: var(--main-nav-wrap-offset, 0px);
+}
+
 #content a {
     display: table;
     width: fit-content;
