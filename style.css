@@ -586,7 +586,8 @@ nav .nav-static {
 }
 
 #overlay .o18-graph,
-#persistent-o18-graph {
+#persistent-o18-graph,
+#persistent-y-graph {
     position: fixed;
     margin: 0;
     padding: 0;
@@ -596,13 +597,15 @@ nav .nav-static {
     cursor: pointer;
 }
 
-#persistent-o18-graph {
+#persistent-o18-graph,
+#persistent-y-graph {
     z-index: 600;
     pointer-events: none;
 }
 
 #overlay .o18-graph canvas,
-#persistent-o18-graph canvas {
+#persistent-o18-graph canvas,
+#persistent-y-graph canvas {
     display: block;
     width: 100%;
     height: 100%;
@@ -622,12 +625,14 @@ nav .nav-static {
     animation: o18-plant-flash 600ms ease-in-out 2;
 }
 
-#persistent-o18-graph.flash-red {
-    animation: o18-plant-flash 600ms ease-in-out;
+#persistent-o18-graph.flash-red,
+#persistent-y-graph.flash-red {
+    animation: o18-plant-flash 300ms ease-in-out;
 }
 
 #overlay .o18-graph:active,
-#persistent-o18-graph:active {
+#persistent-o18-graph:active,
+#persistent-y-graph:active {
     filter: brightness(0) saturate(100%) invert(16%) sepia(100%) saturate(7000%) hue-rotate(0deg);
 }
 

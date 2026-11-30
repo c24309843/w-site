@@ -13,10 +13,36 @@ let activeWTumblrOverlayLink = null;
 let o18PlantDataPromise = null;
 let o18PlantAnimation = null;
 let persistentO18Animation = null;
+let persistentYAnimation = null;
+const yDrawingDataPromises = new Map();
 let o18PreviousRoute = null;
 let o17PlantDataPromise = null;
 // Plant characters are 5px wide in the source image; the menu "o" is 8px wide
 const O18_GRAPH_SCALE = 8 / 5;
+const O18_HIT_PADDING = 6;
+const Y_GRAPH_SCALE = 2 / 3;
+const O18_ANIMATION_DURATION = 2200;
+// Match the drawings' on-screen growth speed despite their different heights.
+const Y_ANIMATION_DURATION = O18_ANIMATION_DURATION * (768 * Y_GRAPH_SCALE) / (688 * O18_GRAPH_SCALE);
+const Y_DRAWINGS = {
+    thoughts: {
+        imagePath: "pic/rnd/thoughts-drawing.png",
+        width: 821,
+        height: 768,
+        rootX: 723,
+        rootY: 17,
+        nodes: () => typeof thoughtsDrawingNodes === "undefined" ? null : thoughtsDrawingNodes
+    },
+    w: {
+        imagePath: "pic/rnd/w-y-drawing.png",
+        width: 986,
+        height: 768,
+        rootX: 863.5,
+        rootY: 64,
+        rootWidth: 17,
+        nodes: () => typeof wDrawingNodes === "undefined" ? null : wDrawingNodes
+    }
+};
 let twitchPlayerLoader = null;
 let sequentialImageLoading = false;
 let sequentialImageQueue = [];
@@ -555,6 +581,7 @@ function toggleWTumblrOverlay(link, updateUrl = true) {
     if (currentPage !== "w") {
         return;
     }
+    retractYDrawingOnNavigation();
 
     if (activeWTumblrOverlayLink === link) {
         closeWTumblrOverlay();
@@ -747,15 +774,15 @@ function renderMirrorContent() {
 function renderWContent() {
     const wImages = [
         "20250601_210641.jpg",
-        "20250329_001636.jpg",
         "P1322318 (1).JPG",
-        "20250518_195425.jpg",
-        "20240509_234712.jpg",
         "20240605_013611.jpg",
         "20240605_014712.jpg",
         "20240422_002550.jpg",
         "20240425_230426.jpg",
         "20240605_012735.jpg",
+        "20250329_001636.jpg",
+        "20250518_195425.jpg",
+        "20240509_234712.jpg",
         "20240608_223025.jpg",
         "20240725_232142.jpg",
         "20241121_022416.jpg",
@@ -871,7 +898,7 @@ function renderWContent() {
     ${overlayMarkup}
 </div>`;
 
-        const outlinePost = index === 2 ? `
+        const outlinePost = filename === "P1322318 (1).JPG" ? `
 <div class="w-item" data-image-filename="w-o-outline">
     <div class="w-image-covered w-image-covered-empty">
         <div class="w-image-ones show-one-border" data-mode="border" aria-hidden="true"
@@ -1078,36 +1105,48 @@ function toggleWImageSymbol(overlay) {
 }
 
 
-function loadO18PlantData() {
-    if (!o18PlantDataPromise) {
-        o18PlantDataPromise = new Promise((resolve, reject) => {
-            if (typeof o18PlantNodes === "undefined" || !o18PlantNodes.length) {
-                reject(new Error("Plant growth data is missing."));
+function loadPlantDrawing(imagePath, width, height, nodes) {
+    return new Promise((resolve, reject) => {
+        if (!nodes || !nodes.length) {
+            reject(new Error("Drawing growth data is missing."));
+            return;
+        }
+        const image = new Image();
+        image.onload = () => {
+            if (image.naturalWidth !== width || image.naturalHeight !== height) {
+                reject(new Error("Drawing image dimensions do not match its growth data."));
                 return;
             }
-            const image = new Image();
-            image.onload = () => {
-                if (image.naturalWidth !== 815 || image.naturalHeight !== 688) {
-                    reject(new Error("Plant image dimensions do not match its growth data."));
-                    return;
-                }
-                resolve({
-                    image,
-                    nodes: o18PlantNodes,
-                    maxDepth: o18PlantNodes[o18PlantNodes.length - 1][4],
-                    width: 815,
-                    height: 688
-                });
-            };
-            image.onerror = () => reject(new Error("Could not load the plant image."));
-            image.src = `${appBasePath}pic/rnd/o18-plant.png`;
-        }).catch((error) => {
+            resolve({ image, nodes, maxDepth: nodes[nodes.length - 1][4], width, height });
+        };
+        image.onerror = () => reject(new Error("Could not load the drawing image."));
+        image.src = `${appBasePath}${imagePath}`;
+    });
+}
+
+function loadO18PlantData() {
+    if (!o18PlantDataPromise) {
+        const nodes = typeof o18PlantNodes === "undefined" ? null : o18PlantNodes;
+        o18PlantDataPromise = loadPlantDrawing("pic/rnd/o18-plant.png", 815, 688, nodes).catch((error) => {
             o18PlantDataPromise = null;
             throw error;
         });
     }
 
     return o18PlantDataPromise;
+}
+
+function loadYDrawingData(drawingName) {
+    if (!yDrawingDataPromises.has(drawingName)) {
+        const drawing = Y_DRAWINGS[drawingName];
+        const promise = loadPlantDrawing(drawing.imagePath, drawing.width, drawing.height, drawing.nodes()).catch((error) => {
+            yDrawingDataPromises.delete(drawingName);
+            throw error;
+        });
+        yDrawingDataPromises.set(drawingName, promise);
+    }
+
+    return yDrawingDataPromises.get(drawingName);
 }
 
 // Drawn at the same source size as the o18 image and scaled by O18_GRAPH_SCALE so the characters look identical.
@@ -1293,7 +1332,10 @@ function animateO18Plant(animation, target, updateUrl = true) {
             return;
         }
 
-        const change = (now - start) / 2200;
+        const duration = animation.page === "y"
+            ? Y_ANIMATION_DURATION * animation.scale / Y_GRAPH_SCALE
+            : O18_ANIMATION_DURATION;
+        const change = (now - start) / duration;
         animation.progress = target
             ? Math.min(target, initialProgress + change)
             : Math.max(target, initialProgress - change);
@@ -1332,6 +1374,14 @@ function animateO18Plant(animation, target, updateUrl = true) {
             if (updateUrl && getPageFromUrl() === "o18") {
                 updatePageUrl(o18PreviousRoute);
             }
+        } else if (target === 0 && animation === persistentYAnimation) {
+            const nextDrawing = animation.nextDrawing;
+            animation.graph.remove();
+            persistentYAnimation = null;
+            document.getElementById("y").classList.remove("active");
+            if (nextDrawing) {
+                openYDrawing(nextDrawing);
+            }
         } else if (target === 0 && currentOverlay === animation.page) {
             animation.graph.closest("#overlay").remove();
             currentOverlay = null;
@@ -1367,10 +1417,25 @@ function positionO18Graph() {
     });
 }
 
-function closePersistentO18(animation, updateUrl = true) {
+function flashPlantThenClose(animation, updateUrl = true) {
     if (animation.flashing) {
         return;
     }
+    cancelAnimationFrame(animation.frame);
+    animation.flashing = true;
+    animation.graph.classList.add("flash-red");
+    animation.finishFlash = () => {
+        animation.graph.classList.remove("flash-red");
+        animation.flashing = false;
+        animation.finishFlash = null;
+        if (animation.graph.isConnected) {
+            animateO18Plant(animation, 0, updateUrl);
+        }
+    };
+    animation.graph.addEventListener("animationend", animation.finishFlash, { once: true });
+}
+
+function closePersistentO18(animation, updateUrl = true) {
     if (!animation.data) {
         animation.graph.remove();
         persistentO18Animation = null;
@@ -1380,17 +1445,7 @@ function closePersistentO18(animation, updateUrl = true) {
         }
         return;
     }
-
-    cancelAnimationFrame(animation.frame);
-    animation.flashing = true;
-    animation.graph.classList.add("flash-red");
-    animation.graph.addEventListener("animationend", () => {
-        animation.graph.classList.remove("flash-red");
-        animation.flashing = false;
-        if (persistentO18Animation === animation) {
-            animateO18Plant(animation, 0, updateUrl);
-        }
-    }, { once: true });
+    flashPlantThenClose(animation, updateUrl);
 }
 
 function togglePersistentO18(link, updateUrl = true) {
@@ -1447,23 +1502,165 @@ function togglePersistentO18(link, updateUrl = true) {
     });
 }
 
-document.addEventListener("click", (event) => {
-    const animation = persistentO18Animation;
-    if (!animation || !animation.data || event.target.closest("nav a, #right-text")) {
+function positionYGraph() {
+    if (!persistentYAnimation) {
         return;
     }
-    const bounds = animation.graph.getBoundingClientRect();
-    const x = Math.floor((event.clientX - bounds.left) * animation.data.width / bounds.width);
-    const y = Math.floor((event.clientY - bounds.top) * animation.data.height / bounds.height);
-    const hitCharacter = animation.data.nodes.some(([nodeX, nodeY, width, height], index) =>
-        index < animation.visible
-        && x >= nodeX && x < nodeX + width
-        && y >= nodeY && y < nodeY + height
-    );
-    if (hitCharacter) {
-        event.preventDefault();
-        event.stopPropagation();
-        closePersistentO18(animation);
+
+    const graph = persistentYAnimation.graph;
+    const drawing = Y_DRAWINGS[persistentYAnimation.drawingName];
+    const link = document.getElementById("y").getBoundingClientRect();
+    const scale = drawing.rootWidth ? link.width / drawing.rootWidth : Y_GRAPH_SCALE;
+    persistentYAnimation.scale = scale;
+    const anchoredLeft = link.left + link.width / 2 - drawing.rootX * scale;
+    graph.style.width = `${drawing.width * scale}px`;
+    graph.style.height = `${drawing.height * scale}px`;
+    graph.style.left = `${anchoredLeft}px`;
+    graph.style.top = `${link.bottom - drawing.rootY * scale}px`;
+}
+
+function openYDrawing(drawingName = currentPage === "w" ? "w" : "thoughts") {
+    if (persistentYAnimation) {
+        const animation = persistentYAnimation;
+        if (animation.drawingName !== drawingName) {
+            if (!animation.data) {
+                animation.graph.remove();
+                persistentYAnimation = null;
+                openYDrawing(drawingName);
+                return;
+            }
+            animation.nextDrawing = drawingName;
+            if (!animation.flashing && animation.target) {
+                animateO18Plant(animation, 0, false);
+            }
+            return;
+        }
+        animation.nextDrawing = null;
+        const resume = animation.flashing || !animation.target;
+        if (animation.flashing) {
+            animation.graph.removeEventListener("animationend", animation.finishFlash);
+            animation.graph.classList.remove("flash-red");
+            animation.flashing = false;
+            animation.finishFlash = null;
+        }
+        if (resume && animation.data) {
+            animateO18Plant(animation, 1, false);
+        }
+        return;
+    }
+
+    const link = document.getElementById("y");
+    const drawing = Y_DRAWINGS[drawingName];
+    const graph = document.createElement("button");
+    graph.type = "button";
+    graph.id = "persistent-y-graph";
+    graph.className = "o18-graph";
+    graph.setAttribute("aria-label", `Close ${drawingName} drawing`);
+    graph.innerHTML = `<canvas width="${drawing.width}" height="${drawing.height}"></canvas>`;
+    graph.addEventListener("click", toggleYDrawing);
+    document.body.appendChild(graph);
+    link.classList.add("active");
+
+    const animation = {
+        page: "y",
+        drawingName,
+        graph,
+        context: graph.querySelector("canvas").getContext("2d"),
+        progress: 0,
+        target: 1,
+        visible: 0,
+        frame: 0
+    };
+    persistentYAnimation = animation;
+    positionYGraph();
+    loadYDrawingData(drawingName).then((data) => {
+        if (!graph.isConnected || persistentYAnimation !== animation) {
+            return;
+        }
+        animation.data = data;
+        positionYGraph();
+        animateO18Plant(animation, 1, false);
+    }).catch((error) => {
+        console.error(`Failed to display the ${drawingName} drawing:`, error);
+        if (graph.isConnected) {
+            graph.textContent = `Unable to load ${drawingName} drawing.`;
+            graph.style.pointerEvents = "auto";
+        }
+    });
+}
+
+function closeYDrawing(animation) {
+    animation.nextDrawing = null;
+    if (!animation.data) {
+        animation.graph.remove();
+        persistentYAnimation = null;
+        document.getElementById("y").classList.remove("active");
+        return;
+    }
+    flashPlantThenClose(animation, false);
+}
+
+function retractYDrawingOnNavigation() {
+    const animation = persistentYAnimation;
+    if ((currentPage !== "thoughts" && currentPage !== "w") || !animation) {
+        return;
+    }
+    animation.nextDrawing = null;
+    if (animation.flashing || !animation.target) {
+        return;
+    }
+    if (!animation.data) {
+        closeYDrawing(animation);
+    } else {
+        animateO18Plant(animation, 0, false);
+    }
+}
+
+function toggleYDrawing() {
+    if (!persistentYAnimation) {
+        openYDrawing();
+    } else if (persistentYAnimation.nextDrawing) {
+        persistentYAnimation.nextDrawing = null;
+    } else if (!persistentYAnimation.flashing) {
+        if (persistentYAnimation.data && !persistentYAnimation.target) {
+            openYDrawing();
+        } else {
+            closeYDrawing(persistentYAnimation);
+        }
+    }
+}
+
+document.addEventListener("click", (event) => {
+    if (event.target.closest("nav a, #right-text")) {
+        return;
+    }
+
+    const graphs = Array.from(document.querySelectorAll("#persistent-o18-graph, #persistent-y-graph")).reverse();
+    for (const graph of graphs) {
+        const animation = graph.id === "persistent-y-graph" ? persistentYAnimation : persistentO18Animation;
+        if (!animation || !animation.data) {
+            continue;
+        }
+        const bounds = graph.getBoundingClientRect();
+        const x = (event.clientX - bounds.left) * animation.data.width / bounds.width;
+        const y = (event.clientY - bounds.top) * animation.data.height / bounds.height;
+        const paddingX = O18_HIT_PADDING * animation.data.width / bounds.width;
+        const paddingY = O18_HIT_PADDING * animation.data.height / bounds.height;
+        const hitCharacter = animation.data.nodes.some(([nodeX, nodeY, width, height], index) =>
+            index < animation.visible
+            && x >= nodeX - paddingX && x < nodeX + width + paddingX
+            && y >= nodeY - paddingY && y < nodeY + height + paddingY
+        );
+        if (hitCharacter) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (animation === persistentYAnimation) {
+                closeYDrawing(animation);
+            } else {
+                closePersistentO18(animation);
+            }
+            return;
+        }
     }
 }, true);
 
@@ -1557,6 +1754,7 @@ function initializeTwitchPlayer() {
 
 
 function activateBottomSubLink(link, updateUrl = true) {
+    retractYDrawingOnNavigation();
     if (activeBottomSubLink === link) {
         activeBottomSubLink.classList.remove("active");
         activeBottomSubLink = null;
@@ -1648,6 +1846,7 @@ function fitSubNavigation() {
     });
 
     positionO18Graph();
+    positionYGraph();
 }
 
 
@@ -1731,6 +1930,7 @@ function findPageLink(page) {
 
 
 function clearPageState() {
+    retractYDrawingOnNavigation();
     document.getElementById("overlay")?.remove();
     document.getElementById("content").innerHTML = "";
     clearPrintSubcategory();
@@ -1862,6 +2062,7 @@ if (document.readyState === "loading") {
 /* page navigation */
 
 function showPage(page, link, updateUrl = true) {
+    retractYDrawingOnNavigation();
     if (page === "o18") {
         togglePersistentO18(link, updateUrl);
         return;
@@ -1954,6 +2155,7 @@ function showPage(page, link, updateUrl = true) {
         /* w */
 
         if (page === "w") {
+            openYDrawing("w");
             content.innerHTML = renderWContent();
             startSequentialImageLoading(content);
             
@@ -2066,6 +2268,7 @@ function showPage(page, link, updateUrl = true) {
 
         if (page === "thoughts") {
             content.innerHTML = "";
+            openYDrawing();
         }
 
 
