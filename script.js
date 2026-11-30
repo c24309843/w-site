@@ -1616,8 +1616,19 @@ function retractYDrawingOnNavigation() {
     }
 }
 
+function flashYLink() {
+    const link = document.getElementById("y");
+    link.classList.remove("flash-red");
+    void link.offsetWidth;
+    link.classList.add("flash-red");
+    link.addEventListener("animationend", () => link.classList.remove("flash-red"), { once: true });
+}
+
 function toggleYDrawing() {
-    if (!persistentYAnimation) {
+    const nothingOpen = !currentPage && !activeBottomSubLink && !activeSubLink && !persistentO18Animation && !currentOverlay;
+    if (!persistentYAnimation && nothingOpen) {
+        flashYLink();
+    } else if (!persistentYAnimation) {
         openYDrawing();
     } else if (persistentYAnimation.nextDrawing) {
         persistentYAnimation.nextDrawing = null;
@@ -1794,7 +1805,10 @@ function fitSubNavigation() {
         const lastFirstRowItem = firstRowItems[firstRowItems.length - 1];
         staticItem.style.left = `${lastFirstRowItem.getBoundingClientRect().right - mainNav.getBoundingClientRect().left + gap}px`;
         const wrapOffset = lastRowTop - firstRowTop;
-        document.getElementById("sub-nav").style.top = `${47 + wrapOffset}px`;
+        // Same vertical pitch as between wrapped main-menu rows (line height + row margin)
+        const rowPitch = mainItems[0].getBoundingClientRect().height + parseFloat(getComputedStyle(mainItems[0]).marginBottom);
+        const mainTop = parseFloat(getComputedStyle(mainNav).top);
+        document.getElementById("sub-nav").style.top = `${mainTop + rowPitch + wrapOffset}px`;
         document.getElementById("content").style.setProperty("--main-nav-wrap-offset", `${wrapOffset}px`);
     }
 

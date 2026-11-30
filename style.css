@@ -585,6 +585,10 @@ nav .nav-static {
     color: #551A8B;
 }
 
+#right-text a.flash-red {
+    animation: o18-graph-flash 600ms ease-in-out;
+}
+
 #overlay .o18-graph,
 #persistent-o18-graph,
 #persistent-y-graph {
