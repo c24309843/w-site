@@ -31,6 +31,7 @@ const Y_DRAWINGS = {
         height: 768,
         rootX: 723,
         rootY: 17,
+        rowPitch: 35,
         nodes: () => typeof thoughtsDrawingNodes === "undefined" ? null : thoughtsDrawingNodes
     },
     w: {
@@ -40,7 +41,28 @@ const Y_DRAWINGS = {
         rootX: 863.5,
         rootY: 64,
         rootWidth: 17,
+        rowPitch: 47,
         nodes: () => typeof wDrawingNodes === "undefined" ? null : wDrawingNodes
+    },
+    collage: {
+        imagePath: "pic/rnd/collage-y-drawing.png",
+        width: 2246,
+        height: 681,
+        rootX: 2226.5,
+        rootY: 10,
+        rootWidth: 19,
+        rowPitch: 58,
+        nodes: () => typeof collageDrawingNodes === "undefined" ? null : collageDrawingNodes
+    },
+    mirror: {
+        imagePath: "pic/rnd/mirror-y-drawing.png",
+        width: 712,
+        height: 1026,
+        rootX: 689.5,
+        rootY: 10,
+        rootWidth: 25,
+        rowPitch: 75,
+        nodes: () => typeof mirrorDrawingNodes === "undefined" ? null : mirrorDrawingNodes
     }
 };
 let twitchPlayerLoader = null;
@@ -1502,6 +1524,16 @@ function togglePersistentO18(link, updateUrl = true) {
     });
 }
 
+function getYGlyphTop(rect, element) {
+    const style = getComputedStyle(element);
+    const context = document.createElement("canvas").getContext("2d");
+    context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const metrics = context.measureText("y");
+    const lineHeight = parseFloat(style.lineHeight) || rect.height;
+    const fontHeight = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
+    return rect.top + (lineHeight - fontHeight) / 2 + metrics.fontBoundingBoxAscent - metrics.actualBoundingBoxAscent;
+}
+
 function positionYGraph() {
     if (!persistentYAnimation) {
         return;
@@ -1516,10 +1548,10 @@ function positionYGraph() {
     graph.style.width = `${drawing.width * scale}px`;
     graph.style.height = `${drawing.height * scale}px`;
     graph.style.left = `${anchoredLeft}px`;
-    graph.style.top = `${link.bottom - drawing.rootY * scale}px`;
+    graph.style.top = `${getYGlyphTop(link, document.getElementById("y")) + (drawing.rowPitch - drawing.rootY) * scale}px`;
 }
 
-function openYDrawing(drawingName = currentPage === "w" ? "w" : "thoughts") {
+function openYDrawing(drawingName = currentPage === "w" ? "w" : currentPage === "c------" ? "collage" : currentPage === "side-mirror" ? "mirror" : "thoughts") {
     if (persistentYAnimation) {
         const animation = persistentYAnimation;
         if (animation.drawingName !== drawingName) {
@@ -1602,7 +1634,7 @@ function closeYDrawing(animation) {
 
 function retractYDrawingOnNavigation() {
     const animation = persistentYAnimation;
-    if ((currentPage !== "thoughts" && currentPage !== "w") || !animation) {
+    if ((currentPage !== "thoughts" && currentPage !== "w" && currentPage !== "c------" && currentPage !== "side-mirror") || !animation) {
         return;
     }
     animation.nextDrawing = null;
@@ -2163,6 +2195,7 @@ function showPage(page, link, updateUrl = true) {
 
         if (page === "c------") {
             content.innerHTML = "";
+            openYDrawing("collage");
         }
 
 
@@ -2275,6 +2308,7 @@ function showPage(page, link, updateUrl = true) {
         /* side-mirror */
 
         if (page === "side-mirror") {
+            openYDrawing("mirror");
             showMirrorSubcategory("1", document.getElementById("mirror-1"), false);
         }
 
