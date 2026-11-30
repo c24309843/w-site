@@ -63,6 +63,16 @@ const Y_DRAWINGS = {
         rootWidth: 25,
         rowPitch: 75,
         nodes: () => typeof mirrorDrawingNodes === "undefined" ? null : mirrorDrawingNodes
+    },
+    erotics: {
+        imagePath: "pic/rnd/erotics-y-drawing.png",
+        width: 638,
+        height: 722,
+        rootX: 621.5,
+        rootY: 10,
+        rootWidth: 13,
+        rowPitch: 38,
+        nodes: () => typeof eroticsDrawingNodes === "undefined" ? null : eroticsDrawingNodes
     }
 };
 let twitchPlayerLoader = null;
@@ -1173,12 +1183,23 @@ function loadYDrawingData(drawingName) {
 
 // Drawn at the same source size as the o18 image and scaled by O18_GRAPH_SCALE so the characters look identical.
 // The glyph bitmaps (alpha values) are copied from the characters in o18-plant.png.
-const O17_CELL_WIDTH = 6;
+const O17_CELL_WIDTH = 5.6;
 const O17_CELL_HEIGHT = 6;
+// Several real "o" bitmaps from o18-plant.png: the o18 characters are placed at fractional offsets, so they vary slightly.
+const O17_O_VARIANTS = [
+    [[0, 3, 0, 0, 0], [132, 144, 132, 66, 0], [180, 0, 0, 186, 9], [138, 0, 0, 186, 27], [150, 0, 45, 144, 3], [87, 126, 108, 42, 0]],
+    [[0, 0, 24, 0, 0], [87, 132, 126, 117, 9], [192, 0, 0, 147, 69], [168, 0, 0, 87, 132], [153, 63, 30, 165, 21], [0, 129, 105, 54, 0]],
+    [[0, 72, 93, 24, 0], [123, 96, 39, 141, 18], [219, 0, 0, 90, 144], [237, 0, 0, 81, 114], [105, 162, 114, 180, 24], [0, 12, 30, 0, 0]],
+    [[0, 0, 3, 0, 0], [12, 162, 123, 141, 0], [216, 57, 0, 105, 132], [255, 0, 0, 51, 162], [144, 96, 9, 108, 90], [0, 138, 105, 102, 0]],
+    [[0, 63, 111, 0, 0], [123, 132, 21, 168, 24], [255, 0, 0, 87, 141], [255, 0, 0, 99, 126], [108, 189, 105, 189, 24], [0, 21, 63, 0, 0]],
+    [[0, 42, 90, 87, 0], [12, 195, 12, 78, 174], [147, 165, 0, 0, 255], [126, 195, 0, 0, 255], [0, 174, 129, 159, 84], [0, 0, 3, 0, 0]]
+];
 const O17_GLYPH_ALPHA = {
-    o: { dx: 0, dy: 0, rows: [[0, 0, 42, 0, 0], [63, 150, 72, 174, 15], [234, 60, 0, 111, 195], [252, 33, 0, 72, 240], [78, 150, 66, 171, 45], [0, 48, 75, 54, 0]] },
     ".": { dx: 2, dy: 4, rows: [[147, 81], [60, 9]] }
 };
+O17_O_VARIANTS.forEach((rows, index) => {
+    O17_GLYPH_ALPHA[`o${index}`] = { dx: 0, dy: 0, rows };
+});
 const O17_GLYPHS = {};
 Object.entries(O17_GLYPH_ALPHA).forEach(([character, { dx, dy, rows }]) => {
     const canvas = document.createElement("canvas");
@@ -1199,7 +1220,7 @@ function getO17PlantGeometry() {
     const rootRow = rows - 1;
     const rootColumn = o17PlantArt[rootRow].search(/\S/);
     return {
-        width: columns * O17_CELL_WIDTH,
+        width: Math.ceil(columns * O17_CELL_WIDTH),
         height: rows * O17_CELL_HEIGHT,
         anchorX: (rootColumn + 0.5) * O17_CELL_WIDTH
     };
@@ -1210,7 +1231,7 @@ function getO17PlantGeometry() {
 function buildO17PlantData() {
     const { width, height } = getO17PlantGeometry();
     const rows = o17PlantArt.length;
-    const columns = Math.round(width / O17_CELL_WIDTH);
+    const columns = Math.max(...o17PlantArt.map((line) => line.length));
     const has = (row, column) => row >= 0 && row < rows && column >= 0
         && (o17PlantArt[row][column] || " ") !== " ";
     const neighbors = (row, column, gap = 1, allowed = () => true) => {
@@ -1315,19 +1336,23 @@ function buildO17PlantData() {
     });
 
     const nodes = order
-        .map(([row, column]) => [
-            column * O17_CELL_WIDTH,
-            row * O17_CELL_HEIGHT,
-            O17_CELL_WIDTH,
-            O17_CELL_HEIGHT,
-            depths.get(key(row, column))
-        ])
+        .map(([row, column]) => {
+            const x = Math.round(column * O17_CELL_WIDTH);
+            return [
+                x,
+                row * O17_CELL_HEIGHT,
+                Math.round((column + 1) * O17_CELL_WIDTH) - x,
+                O17_CELL_HEIGHT,
+                depths.get(key(row, column))
+            ];
+        })
         .sort((a, b) => a[4] - b[4]);
 
     nodes.forEach(([x, y]) => {
         const row = y / O17_CELL_HEIGHT;
-        const column = x / O17_CELL_WIDTH;
-        const glyph = O17_GLYPHS[o17PlantArt[row][column]];
+        const column = Math.round(x / O17_CELL_WIDTH);
+        const character = o17PlantArt[row][column];
+        const glyph = O17_GLYPHS[character === "o" ? `o${(row * 5 + column * 3) % O17_O_VARIANTS.length}` : character];
         if (glyph) {
             context.drawImage(glyph.canvas, x + glyph.dx, y + glyph.dy);
         }
@@ -1551,7 +1576,7 @@ function positionYGraph() {
     graph.style.top = `${getYGlyphTop(link, document.getElementById("y")) + (drawing.rowPitch - drawing.rootY) * scale}px`;
 }
 
-function openYDrawing(drawingName = currentPage === "w" ? "w" : currentPage === "c------" ? "collage" : currentPage === "side-mirror" ? "mirror" : "thoughts") {
+function openYDrawing(drawingName = currentPage === "w" ? "w" : currentPage === "c------" ? "collage" : currentPage === "links" ? "mirror" : currentPage === "e" ? "erotics" : "thoughts") {
     if (persistentYAnimation) {
         const animation = persistentYAnimation;
         if (animation.drawingName !== drawingName) {
@@ -1634,7 +1659,7 @@ function closeYDrawing(animation) {
 
 function retractYDrawingOnNavigation() {
     const animation = persistentYAnimation;
-    if ((currentPage !== "thoughts" && currentPage !== "w" && currentPage !== "c------" && currentPage !== "side-mirror") || !animation) {
+    if ((currentPage !== "thoughts" && currentPage !== "w" && currentPage !== "c------" && currentPage !== "links" && currentPage !== "e") || !animation) {
         return;
     }
     animation.nextDrawing = null;
@@ -2110,8 +2135,24 @@ if (document.readyState === "loading") {
 function showPage(page, link, updateUrl = true) {
     retractYDrawingOnNavigation();
     if (page === "o18") {
+        if (!persistentO18Animation && currentOverlay === "o17") {
+            if (o18PlantAnimation && o18PlantAnimation.data && o18PlantAnimation.target) {
+                animateO18Plant(o18PlantAnimation, 0, false);
+            } else if (!o18PlantAnimation || !o18PlantAnimation.data) {
+                document.getElementById("overlay")?.remove();
+                currentOverlay = null;
+                if (activeSubLink) {
+                    activeSubLink.classList.remove("active");
+                    activeSubLink = null;
+                }
+            }
+        }
         togglePersistentO18(link, updateUrl);
         return;
+    }
+    if (page === "o17" && currentOverlay !== "o17" && persistentO18Animation
+        && (!persistentO18Animation.data || (persistentO18Animation.target && !persistentO18Animation.flashing))) {
+        closePersistentO18(persistentO18Animation, false);
     }
     closeWTumblrOverlay();
     const content = document.getElementById("content");
@@ -2278,6 +2319,9 @@ function showPage(page, link, updateUrl = true) {
         if (page === "e" || page === "m") {
             content.innerHTML = `<button type="button" class="erotics-text"
                 onclick="flashEroticsText(this)">not yet\n:::::::::::::::::::</button>`;
+            if (page === "e") {
+                openYDrawing("erotics");
+            }
         }
 
 
@@ -2308,7 +2352,6 @@ function showPage(page, link, updateUrl = true) {
         /* side-mirror */
 
         if (page === "side-mirror") {
-            openYDrawing("mirror");
             showMirrorSubcategory("1", document.getElementById("mirror-1"), false);
         }
 
@@ -2324,6 +2367,7 @@ function showPage(page, link, updateUrl = true) {
 
         if (page === "links") {
             content.innerHTML = "";
+            openYDrawing("mirror");
         }
 
 
