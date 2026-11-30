@@ -1270,22 +1270,29 @@ function loadO17PlantData() {
     return o17PlantDataPromise;
 }
 
-function drawO18Character(animation, node) {
+function getO18CharacterBounds(animation, node) {
     const [x, y, width, height] = node;
-    const context = animation.context;
-    if (width < 4) {
-        context.beginPath();
-        context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
-        context.fill();
-        return;
-    }
+    const character = width < 4 ? "." : "o";
+    const metrics = animation.glyphMetrics[character];
+    return {
+        character,
+        metrics,
+        left: (x + width / 2) * O18_GRAPH_SCALE - metrics.width / 2,
+        top: (y + height / 2) * O18_GRAPH_SCALE - metrics.height / 2
+    };
+}
 
-    const metrics = animation.glyphMetrics;
-    context.save();
-    context.translate(x, y);
-    context.scale(width / metrics.width, height / metrics.height);
-    context.fillText("o", metrics.left, metrics.ascent);
-    context.restore();
+function drawO18Character(animation, node) {
+    const { character, metrics, left, top } = getO18CharacterBounds(animation, node);
+    animation.context.fillText(character, left + metrics.left, top + metrics.ascent);
+}
+
+function redrawO18Canvas(animation) {
+    const context = animation.context;
+    context.clearRect(0, 0, 815 * O18_GRAPH_SCALE, 688 * O18_GRAPH_SCALE);
+    for (let index = 0; index < animation.visible; index++) {
+        drawO18Character(animation, animation.data.nodes[index]);
+    }
 }
 
 function configureO18Canvas(animation) {
@@ -1293,27 +1300,30 @@ function configureO18Canvas(animation) {
     const pixelScale = O18_GRAPH_SCALE * (window.devicePixelRatio || 1);
     const width = Math.round(815 * pixelScale);
     const height = Math.round(688 * pixelScale);
-    if (canvas.width === width && canvas.height === height && animation.glyphMetrics) {
+    const font = getComputedStyle(document.getElementById("o18")).font;
+    if (canvas.width === width && canvas.height === height && animation.font === font) {
         return;
     }
 
     canvas.width = width;
     canvas.height = height;
     const context = animation.context;
-    context.setTransform(width / 815, 0, 0, height / 688, 0, 0);
+    context.setTransform(width / (815 * O18_GRAPH_SCALE), 0, 0, height / (688 * O18_GRAPH_SCALE), 0, 0);
     context.fillStyle = "#551A8B";
-    context.font = "16px serif";
-    const metrics = context.measureText("o");
-    animation.glyphMetrics = {
-        left: metrics.actualBoundingBoxLeft,
-        ascent: metrics.actualBoundingBoxAscent,
-        width: metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight,
-        height: metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent
-    };
+    context.font = font;
+    animation.font = font;
+    animation.glyphMetrics = {};
+    for (const character of ["o", "."]) {
+        const metrics = context.measureText(character);
+        animation.glyphMetrics[character] = {
+            left: metrics.actualBoundingBoxLeft,
+            ascent: metrics.actualBoundingBoxAscent,
+            width: metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight,
+            height: metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent
+        };
+    }
     if (animation.data) {
-        for (let index = 0; index < animation.visible; index++) {
-            drawO18Character(animation, animation.data.nodes[index]);
-        }
+        redrawO18Canvas(animation);
     }
 }
 
@@ -1340,9 +1350,7 @@ function animateO18Plant(animation, target, updateUrl = true) {
         while (animation.progress > 0 && animation.visible < nodes.length
             && nodes[animation.visible][4] <= threshold) {
             const node = nodes[animation.visible];
-            if (animation.page === "o18") {
-                drawO18Character(animation, node);
-            } else {
+            if (animation.page !== "o18") {
                 const [x, y, width, height] = node;
                 context.drawImage(animation.data.image, x, y, width, height, x, y, width, height);
             }
@@ -1352,11 +1360,15 @@ function animateO18Plant(animation, target, updateUrl = true) {
         while (animation.visible > 0 && (animation.progress === 0
             || nodes[animation.visible - 1][4] > threshold)) {
             animation.visible--;
-            const [x, y, width, height] = nodes[animation.visible];
-            context.clearRect(x, y, width, height);
+            if (animation.page !== "o18") {
+                const [x, y, width, height] = nodes[animation.visible];
+                context.clearRect(x, y, width, height);
+            }
             changed = true;
         }
-        if (changed && animation.page !== "o18") {
+        if (changed && animation.page === "o18") {
+            redrawO18Canvas(animation);
+        } else if (changed) {
             context.globalCompositeOperation = "source-in";
             context.fillStyle = "#551A8B";
             context.fillRect(0, 0, animation.data.width, animation.data.height);
@@ -1473,13 +1485,16 @@ document.addEventListener("click", (event) => {
         return;
     }
     const bounds = animation.graph.getBoundingClientRect();
-    const x = Math.floor((event.clientX - bounds.left) * animation.data.width / bounds.width);
-    const y = Math.floor((event.clientY - bounds.top) * animation.data.height / bounds.height);
-    const hitCharacter = animation.data.nodes.some(([nodeX, nodeY, width, height], index) =>
-        index < animation.visible
-        && x >= nodeX && x < nodeX + width
-        && y >= nodeY && y < nodeY + height
-    );
+    const x = (event.clientX - bounds.left) * animation.data.width * O18_GRAPH_SCALE / bounds.width;
+    const y = (event.clientY - bounds.top) * animation.data.height * O18_GRAPH_SCALE / bounds.height;
+    const hitCharacter = animation.data.nodes.some((node, index) => {
+        if (index >= animation.visible) {
+            return false;
+        }
+        const character = getO18CharacterBounds(animation, node);
+        return x >= character.left && x < character.left + character.metrics.width
+            && y >= character.top && y < character.top + character.metrics.height;
+    });
     if (hitCharacter) {
         event.preventDefault();
         event.stopPropagation();
