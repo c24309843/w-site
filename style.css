@@ -49,6 +49,13 @@ nav {
     padding: 10px;
 }
 
+@media (max-width: 1100px) {
+    #main-nav {
+        gap: 13px;
+        white-space: nowrap;
+    }
+}
+
 nav a.active,
 nav a.active:visited,
 #right-text a.active,
@@ -259,10 +266,6 @@ nav .nav-static {
 /* 8 text rows: 8 * 23px line height, minus the 16px overlay bleed */
 .w-image-covered-empty.w-image-covered-eight-rows {
     height: 168px;
-}
-
-.w-image-covered-flowers .w-image-ones {
-    inset: -8px -24px -8px -8px;
 }
 
 #content .w-image-covered img {
@@ -549,7 +552,8 @@ nav .nav-static {
     color: #551A8B;
 }
 
-#overlay .o18-graph {
+#overlay .o18-graph,
+#persistent-o18-graph {
     position: fixed;
     margin: 0;
     padding: 0;
@@ -559,7 +563,13 @@ nav .nav-static {
     cursor: pointer;
 }
 
-#overlay .o18-graph canvas {
+#persistent-o18-graph {
+    z-index: 600;
+    pointer-events: none;
+}
+
+#overlay .o18-graph canvas,
+#persistent-o18-graph canvas {
     display: block;
     width: 100%;
     height: 100%;
@@ -579,7 +589,8 @@ nav .nav-static {
     animation: o18-plant-flash 600ms ease-in-out 2;
 }
 
-#overlay .o18-graph:active {
+#overlay .o18-graph:active,
+#persistent-o18-graph:active {
     filter: brightness(0) saturate(100%) invert(16%) sepia(100%) saturate(7000%) hue-rotate(0deg);
 }
 

@@ -12,6 +12,8 @@ let activePrintOverlayLink = null;
 let activeWTumblrOverlayLink = null;
 let o18PlantDataPromise = null;
 let o18PlantAnimation = null;
+let persistentO18Animation = null;
+let o18PreviousRoute = null;
 let o17PlantDataPromise = null;
 // Plant characters are 5px wide in the source image; the menu "o" is 8px wide
 const O18_GRAPH_SCALE = 8 / 5;
@@ -786,12 +788,11 @@ function renderWContent() {
     
     // Map filename to special features (overlays, accents, grids)
     const wImageSpecialFeatures = new Map([
-        // Flower overlay
-        ["20250329_001636.jpg", { flowerOverlay: true }],
-        // O number overlay
-        ["20250518_195425.jpg", { oNumberOverlay: true }],
+        // O fill with flower outline
+        ["20250329_001636.jpg", { oFlowerOverlay: true }],
+        ["20250518_195425.jpg", { oFlowerOverlay: true }],
         // Three O accents that move down and left
-        ["P1322318 (1).JPG", { threeOAccent: true, accentPosition: "center-right", threeMovingOs: true }],
+        ["P1322318 (1).JPG", { bottomHeavyOutline: true, threeOAccent: true, accentPosition: "center-right", threeMovingOs: true }],
         ["20240605_014712.jpg", { threeOAccent: true, threeMovingOs: true }],
         ["20250211_214418.jpg", { threeOAccent: true, accentPosition: "center-right", threeMovingOs: true }],
         ["20250220_223023.jpg", { threeOAccent: true, threeMovingOs: true }],
@@ -810,16 +811,6 @@ function renderWContent() {
         // Three moving o's on last image
         ["20260111_192024.jpg", { threeMovingOs: true }]
     ]);
-    const wImageOneBorder = (thickness) => {
-        const horizontal = Array.from(
-            { length: thickness },
-            () => "1 ".repeat(60)
-        ).join("\n");
-        const vertical = `${Array.from({ length: thickness }, () => "1").join(" ")}\n`.repeat(100);
-        const borderClass = thickness > 1 ? ` thick thick-${thickness}` : "";
-
-        return `<span class="w-image-one-border${borderClass}" aria-hidden="true"><span class="top">${horizontal}</span><span class="right">${vertical}</span><span class="bottom">${horizontal}</span><span class="left">${vertical}</span></span>`;
-    };
     const wImageSymbolBorder = (
         symbol,
         bottomRows = 1,
@@ -845,9 +836,8 @@ function renderWContent() {
     return wImages.map((filename, index) => {
         const image = `<img data-sequential-src="${wImage(filename)}" width="600" class="sequential-image-loading">`;
         const features = wImageSpecialFeatures.get(filename) || {};
-        const isFlowerOverlay = features.flowerOverlay || false;
-        const isONumberOverlay = features.oNumberOverlay || false;
-        const isSecondImage = filename === "P1322318 (1).JPG";
+        const isOFlowerOverlay = features.oFlowerOverlay || false;
+        const isBottomHeavyOutline = features.bottomHeavyOutline || false;
         const hasThreeOAccent = features.threeOAccent || false;
         const hasSingleMovingO = features.singleMovingO || false;
         const hasThreeMovingOs = features.threeMovingOs || false;
@@ -855,56 +845,30 @@ function renderWContent() {
         const withSingleMovingO = hasSingleMovingO;
         const withThreeMovingOs = hasThreeMovingOs;
         const accentPosition = features.accentPosition || null;
-        const isNumberOutline = !isFlowerOverlay && !isONumberOverlay;
-        const hasOverlay = isFlowerOverlay || isONumberOverlay || isSecondImage || isNumberOutline;
-        const overlayMarkup = isFlowerOverlay
-            ? `<div class="w-image-ones" data-mode="fill" aria-hidden="true"
-        onclick="toggleWImageFromText(this)">
-    <span class="w-image-overlay-fill" aria-hidden="true">${"❀ ".repeat(2500)}</span>
-    ${wImageOneBorder(1)}
-</div>`
-            : isONumberOverlay
-                ? `<div class="w-image-ones" data-mode="fill" aria-hidden="true"
+        const overlayMarkup = isOFlowerOverlay
+            ? `<div class="w-image-ones" data-mode="fill" data-overlay-version="o-fill-flower-border" aria-hidden="true"
         onclick="toggleWImageFromText(this)">
     <span class="w-image-overlay-fill" aria-hidden="true">${"o ".repeat(2500)}</span>
-    ${wImageOneBorder(2)}
- </div>`
-                : isSecondImage
-                    ? `<div class="w-image-ones show-one-border"
+    ${wImageSymbolBorder("❀")}
+</div>`
+            : `<div class="w-image-ones show-one-border"
         onclick="toggleWImageFromText(this)"
         data-symbol="1" data-base-symbol="1" data-alt-symbol="o" aria-hidden="true">
     ${wImageSymbolBorder(
         "1",
-        5,
+        isBottomHeavyOutline ? 5 : 1,
         hasThreeOAccent,
         accentPosition,
-        false,
-        withSingleMovingO,
-        withThreeMovingOs
-    )}
- </div>`
-                    : isNumberOutline
-        ? `<div class="w-image-ones show-one-border"
-        onclick="toggleWImageFromText(this)"
-        data-symbol="1" data-base-symbol="1" data-alt-symbol="o" aria-hidden="true">
-    ${wImageSymbolBorder(
-        "1",
-        1,
-        hasThreeOAccent,
-        accentPosition,
-        hasMovingOAccent,
+        !isBottomHeavyOutline && hasMovingOAccent,
         withSingleMovingO,
         withThreeMovingOs,
         features.circle || false
     )}
- </div>`
-                        : "";
-        const imageMarkup = hasOverlay
-            ? `<div class="w-image-covered${isFlowerOverlay ? " w-image-covered-flowers" : ""}">
+ </div>`;
+        const imageMarkup = `<div class="w-image-covered">
     ${image}
     ${overlayMarkup}
-</div>`
-            : image;
+</div>`;
 
         const outlinePost = index === 2 ? `
 <div class="w-item" data-image-filename="w-o-outline">
@@ -1040,7 +1004,8 @@ function toggleWImageOverlay(overlay) {
     saveOverlayState(filename, {
         ...overlayStates.get(filename),
         symbol: overlay.dataset.symbol,
-        mode: nextMode
+        mode: nextMode,
+        overlayVersion: overlay.dataset.overlayVersion
     });
     overlay.classList.add("flash-red");
     overlay.addEventListener("animationend", () => {
@@ -1052,7 +1017,8 @@ function toggleWImageOverlay(overlay) {
         saveOverlayState(filename, {
             ...overlayStates.get(filename),
             symbol: overlay.dataset.symbol,
-            mode: nextMode
+            mode: nextMode,
+            overlayVersion: overlay.dataset.overlayVersion
         });
     }, { once: true });
 }
@@ -1069,7 +1035,8 @@ function toggleWImageSymbol(overlay) {
     saveOverlayState(filename, {
         ...overlayStates.get(filename),
         symbol: nextSymbol,
-        mode: overlay.dataset.mode
+        mode: overlay.dataset.mode,
+        overlayVersion: overlay.dataset.overlayVersion
     });
     overlay.classList.add("flash-red");
     overlay.addEventListener("animationend", () => {
@@ -1103,7 +1070,8 @@ function toggleWImageSymbol(overlay) {
         saveOverlayState(filename, {
             ...overlayStates.get(filename),
             symbol: nextSymbol,
-            mode: overlay.dataset.mode
+            mode: overlay.dataset.mode,
+            overlayVersion: overlay.dataset.overlayVersion
         });
     }, { once: true });
 }
@@ -1111,27 +1079,16 @@ function toggleWImageSymbol(overlay) {
 
 function loadO18PlantData() {
     if (!o18PlantDataPromise) {
-        o18PlantDataPromise = new Promise((resolve, reject) => {
+        o18PlantDataPromise = Promise.resolve().then(() => {
             if (typeof o18PlantNodes === "undefined" || !o18PlantNodes.length) {
-                reject(new Error("Plant growth data is missing."));
-                return;
+                throw new Error("Plant growth data is missing.");
             }
-            const image = new Image();
-            image.onload = () => {
-                if (image.naturalWidth !== 815 || image.naturalHeight !== 688) {
-                    reject(new Error("Plant image dimensions do not match its growth data."));
-                    return;
-                }
-                resolve({
-                    image,
-                    nodes: o18PlantNodes,
-                    maxDepth: o18PlantNodes[o18PlantNodes.length - 1][4],
-                    width: 815,
-                    height: 688
-                });
+            return {
+                nodes: o18PlantNodes,
+                maxDepth: o18PlantNodes[o18PlantNodes.length - 1][4],
+                width: 815,
+                height: 688
             };
-            image.onerror = () => reject(new Error("Could not load the plant image."));
-            image.src = `${appBasePath}pic/rnd/o18-plant.png`;
         }).catch((error) => {
             o18PlantDataPromise = null;
             throw error;
@@ -1313,6 +1270,53 @@ function loadO17PlantData() {
     return o17PlantDataPromise;
 }
 
+function drawO18Character(animation, node) {
+    const [x, y, width, height] = node;
+    const context = animation.context;
+    if (width < 4) {
+        context.beginPath();
+        context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
+        context.fill();
+        return;
+    }
+
+    const metrics = animation.glyphMetrics;
+    context.save();
+    context.translate(x, y);
+    context.scale(width / metrics.width, height / metrics.height);
+    context.fillText("o", metrics.left, metrics.ascent);
+    context.restore();
+}
+
+function configureO18Canvas(animation) {
+    const canvas = animation.graph.querySelector("canvas");
+    const pixelScale = O18_GRAPH_SCALE * (window.devicePixelRatio || 1);
+    const width = Math.round(815 * pixelScale);
+    const height = Math.round(688 * pixelScale);
+    if (canvas.width === width && canvas.height === height && animation.glyphMetrics) {
+        return;
+    }
+
+    canvas.width = width;
+    canvas.height = height;
+    const context = animation.context;
+    context.setTransform(width / 815, 0, 0, height / 688, 0, 0);
+    context.fillStyle = "#551A8B";
+    context.font = "16px serif";
+    const metrics = context.measureText("o");
+    animation.glyphMetrics = {
+        left: metrics.actualBoundingBoxLeft,
+        ascent: metrics.actualBoundingBoxAscent,
+        width: metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight,
+        height: metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent
+    };
+    if (animation.data) {
+        for (let index = 0; index < animation.visible; index++) {
+            drawO18Character(animation, animation.data.nodes[index]);
+        }
+    }
+}
+
 function animateO18Plant(animation, target, updateUrl = true) {
     cancelAnimationFrame(animation.frame);
     animation.target = target;
@@ -1335,8 +1339,13 @@ function animateO18Plant(animation, target, updateUrl = true) {
 
         while (animation.progress > 0 && animation.visible < nodes.length
             && nodes[animation.visible][4] <= threshold) {
-            const [x, y, width, height] = nodes[animation.visible];
-            context.drawImage(animation.data.image, x, y, width, height, x, y, width, height);
+            const node = nodes[animation.visible];
+            if (animation.page === "o18") {
+                drawO18Character(animation, node);
+            } else {
+                const [x, y, width, height] = node;
+                context.drawImage(animation.data.image, x, y, width, height, x, y, width, height);
+            }
             animation.visible++;
             changed = true;
         }
@@ -1347,7 +1356,7 @@ function animateO18Plant(animation, target, updateUrl = true) {
             context.clearRect(x, y, width, height);
             changed = true;
         }
-        if (changed) {
+        if (changed && animation.page !== "o18") {
             context.globalCompositeOperation = "source-in";
             context.fillStyle = "#551A8B";
             context.fillRect(0, 0, animation.data.width, animation.data.height);
@@ -1356,6 +1365,13 @@ function animateO18Plant(animation, target, updateUrl = true) {
 
         if (animation.progress !== target) {
             animation.frame = requestAnimationFrame(step);
+        } else if (target === 0 && animation === persistentO18Animation) {
+            animation.graph.remove();
+            persistentO18Animation = null;
+            document.getElementById("o18").classList.remove("active");
+            if (updateUrl && getPageFromUrl() === "o18") {
+                updatePageUrl(o18PreviousRoute);
+            }
         } else if (target === 0 && currentOverlay === animation.page) {
             animation.graph.closest("#overlay").remove();
             currentOverlay = null;
@@ -1373,27 +1389,103 @@ function animateO18Plant(animation, target, updateUrl = true) {
 }
 
 function positionO18Graph() {
-    const graph = document.querySelector("#overlay .o18-graph");
-    if (!graph) {
+    document.querySelectorAll("#overlay .o18-graph, #persistent-o18-graph").forEach((graph) => {
+        const page = graph.dataset.plantPage;
+        const link = document.getElementById(page).getBoundingClientRect();
+        const anchorX = link.left + link.width / 2;
+        let width = 815;
+        let height = 688;
+        let rootX = 590.5;
+        if (page === "o17") {
+            ({ width, height, anchorX: rootX } = getO17PlantGeometry());
+        }
+
+        graph.style.width = `${width * O18_GRAPH_SCALE}px`;
+        graph.style.height = `${height * O18_GRAPH_SCALE}px`;
+        graph.style.left = `${anchorX - rootX * O18_GRAPH_SCALE}px`;
+        graph.style.top = `${link.top - height * O18_GRAPH_SCALE}px`;
+        if (persistentO18Animation && persistentO18Animation.graph === graph) {
+            configureO18Canvas(persistentO18Animation);
+        }
+    });
+}
+
+function togglePersistentO18(link, updateUrl = true) {
+    if (persistentO18Animation) {
+        if (persistentO18Animation.data) {
+            animateO18Plant(persistentO18Animation, persistentO18Animation.target ? 0 : 1, updateUrl);
+        } else {
+            persistentO18Animation.graph.remove();
+            persistentO18Animation = null;
+            link.classList.remove("active");
+            if (updateUrl && getPageFromUrl() === "o18") {
+                updatePageUrl(o18PreviousRoute);
+            }
+        }
         return;
     }
 
-    const page = graph.dataset.plantPage;
-    const link = document.getElementById(page).getBoundingClientRect();
-    const anchorX = link.left + link.width / 2;
-    let width = 815;
-    let height = 688;
-    let rootX = 590.5;
-    let scale = O18_GRAPH_SCALE;
-    if (page === "o17") {
-        ({ width, height, anchorX: rootX } = getO17PlantGeometry());
-    }
+    o18PreviousRoute = getPageFromUrl() === "o18" ? null : getPageFromUrl();
+    const graph = document.createElement("button");
+    graph.type = "button";
+    graph.id = "persistent-o18-graph";
+    graph.className = "o18-graph";
+    graph.dataset.plantPage = "o18";
+    graph.setAttribute("aria-label", "Close plant drawing");
+    graph.innerHTML = '<canvas width="815" height="688"></canvas>';
+    graph.addEventListener("click", () => togglePersistentO18(link));
+    document.body.appendChild(graph);
+    link.classList.add("active");
+    positionO18Graph();
 
-    graph.style.width = `${width * scale}px`;
-    graph.style.height = `${height * scale}px`;
-    graph.style.left = `${anchorX - rootX * scale}px`;
-    graph.style.top = `${link.top - height * scale}px`;
+    const animation = {
+        page: "o18",
+        graph,
+        context: graph.querySelector("canvas").getContext("2d"),
+        progress: 0,
+        target: 1,
+        visible: 0,
+        frame: 0
+    };
+    persistentO18Animation = animation;
+    configureO18Canvas(animation);
+    if (updateUrl) {
+        updatePageUrl("o18");
+    }
+    loadO18PlantData().then((data) => {
+        if (!graph.isConnected || persistentO18Animation !== animation) {
+            return;
+        }
+        animation.data = data;
+        animateO18Plant(animation, 1);
+    }).catch((error) => {
+        console.error("Failed to display the plant drawing:", error);
+        if (graph.isConnected) {
+            graph.textContent = "Unable to load plant drawing.";
+            graph.style.pointerEvents = "auto";
+        }
+    });
 }
+
+document.addEventListener("click", (event) => {
+    const animation = persistentO18Animation;
+    if (!animation || !animation.data || event.target.closest("nav, #right-text")) {
+        return;
+    }
+    const bounds = animation.graph.getBoundingClientRect();
+    const x = Math.floor((event.clientX - bounds.left) * animation.data.width / bounds.width);
+    const y = Math.floor((event.clientY - bounds.top) * animation.data.height / bounds.height);
+    const hitCharacter = animation.data.nodes.some(([nodeX, nodeY, width, height], index) =>
+        index < animation.visible
+        && x >= nodeX && x < nodeX + width
+        && y >= nodeY && y < nodeY + height
+    );
+    if (hitCharacter) {
+        event.preventDefault();
+        event.stopPropagation();
+        animateO18Plant(animation, 0);
+    }
+}, true);
 
 
 function renderVideoOverlay(overlay, videoId, videoHeight) {
@@ -1703,7 +1795,9 @@ function restorePageFromUrl() {
     }
 
     fitSubNavigation();
-    showPage(mainPage, link, false);
+    if (mainPage !== "o18" || !persistentO18Animation) {
+        showPage(mainPage, link, false);
+    }
 
     if (printSubcategory) {
         const subLink = document.getElementById(`print-${printSubcategory}`);
@@ -1772,13 +1866,17 @@ if (document.readyState === "loading") {
 /* page navigation */
 
 function showPage(page, link, updateUrl = true) {
+    if (page === "o18") {
+        togglePersistentO18(link, updateUrl);
+        return;
+    }
     closeWTumblrOverlay();
     const content = document.getElementById("content");
     let overlay = document.getElementById("overlay");
 
     const overlayPages = [
         "o1", "o2", "o3", "o4", "o5",
-        "o6", "o7", "o8", "o9", "o10", "o13", "o17", "o18"
+        "o6", "o7", "o8", "o9", "o10", "o13", "o17"
     ];
 
 
@@ -1895,8 +1993,10 @@ function showPage(page, link, updateUrl = true) {
                     }
                     
                     if (overlay && savedState) {
+                        const matchingOverlayVersion = savedState.overlayVersion === overlay.dataset.overlayVersion;
                         // Restore symbol state
-                        if (savedState.symbol !== undefined && overlay.dataset.symbol !== savedState.symbol) {
+                        if (matchingOverlayVersion && overlay.dataset.symbol !== undefined
+                            && savedState.symbol !== undefined && overlay.dataset.symbol !== savedState.symbol) {
                             overlay.dataset.symbol = savedState.symbol;
                             const border = overlay.querySelector(".w-image-symbol-border");
                             if (border) {
@@ -1918,7 +2018,7 @@ function showPage(page, link, updateUrl = true) {
                         }
                         
                         // Restore mode state
-                        if (savedState.mode !== undefined && overlay.dataset.mode !== savedState.mode) {
+                        if (matchingOverlayVersion && savedState.mode !== undefined && overlay.dataset.mode !== savedState.mode) {
                             overlay.dataset.mode = savedState.mode;
                             overlay.classList.toggle("show-one-border", savedState.mode === "border");
                         }
@@ -1966,6 +2066,12 @@ function showPage(page, link, updateUrl = true) {
             showMirrorSubcategory("1", document.getElementById("mirror-1"), false);
         }
 
+        /* thoughts */
+
+        if (page === "thoughts") {
+            content.innerHTML = "";
+        }
+
 
         /* links */
 
@@ -1994,7 +2100,7 @@ function showPage(page, link, updateUrl = true) {
 
         // close the currently open sub-menu if clicked again
         if (currentOverlay === page) {
-            if (page === "o17" || page === "o18") {
+            if (page === "o17") {
                 if (o18PlantAnimation && o18PlantAnimation.data) {
                     animateO18Plant(o18PlantAnimation, o18PlantAnimation.target ? 0 : 1, updateUrl);
                 } else {
@@ -2249,10 +2355,10 @@ function showPage(page, link, updateUrl = true) {
             startSequentialImageLoading(overlay);
         }
 
-        /* o17 / o18 plants */
+        /* o17 plant */
 
-        if (page === "o17" || page === "o18") {
-            const plantSize = page === "o17" ? getO17PlantGeometry() : { width: 815, height: 688 };
+        if (page === "o17") {
+            const plantSize = getO17PlantGeometry();
             overlay.innerHTML = `
                 <button type="button" class="o18-graph" data-plant-page="${page}" aria-label="Plant drawing"><canvas width="${plantSize.width}" height="${plantSize.height}"></canvas></button>
             `;
@@ -2275,7 +2381,7 @@ function showPage(page, link, updateUrl = true) {
                 frame: 0
             };
             o18PlantAnimation = animation;
-            (page === "o17" ? loadO17PlantData() : loadO18PlantData()).then((data) => {
+            loadO17PlantData().then((data) => {
                 if (!graph.isConnected || o18PlantAnimation !== animation) {
                     return;
                 }
