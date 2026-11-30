@@ -1079,16 +1079,27 @@ function toggleWImageSymbol(overlay) {
 
 function loadO18PlantData() {
     if (!o18PlantDataPromise) {
-        o18PlantDataPromise = Promise.resolve().then(() => {
+        o18PlantDataPromise = new Promise((resolve, reject) => {
             if (typeof o18PlantNodes === "undefined" || !o18PlantNodes.length) {
-                throw new Error("Plant growth data is missing.");
+                reject(new Error("Plant growth data is missing."));
+                return;
             }
-            return {
-                nodes: o18PlantNodes,
-                maxDepth: o18PlantNodes[o18PlantNodes.length - 1][4],
-                width: 815,
-                height: 688
+            const image = new Image();
+            image.onload = () => {
+                if (image.naturalWidth !== 815 || image.naturalHeight !== 688) {
+                    reject(new Error("Plant image dimensions do not match its growth data."));
+                    return;
+                }
+                resolve({
+                    image,
+                    nodes: o18PlantNodes,
+                    maxDepth: o18PlantNodes[o18PlantNodes.length - 1][4],
+                    width: 815,
+                    height: 688
+                });
             };
+            image.onerror = () => reject(new Error("Could not load the plant image."));
+            image.src = `${appBasePath}pic/rnd/o18-plant.png`;
         }).catch((error) => {
             o18PlantDataPromise = null;
             throw error;
@@ -1270,63 +1281,6 @@ function loadO17PlantData() {
     return o17PlantDataPromise;
 }
 
-function getO18CharacterBounds(animation, node) {
-    const [x, y, width, height] = node;
-    const character = width < 4 ? "." : "o";
-    const metrics = animation.glyphMetrics[character];
-    return {
-        character,
-        metrics,
-        left: (x + width / 2) * O18_GRAPH_SCALE - metrics.width / 2,
-        top: (y + height / 2) * O18_GRAPH_SCALE - metrics.height / 2
-    };
-}
-
-function drawO18Character(animation, node) {
-    const { character, metrics, left, top } = getO18CharacterBounds(animation, node);
-    animation.context.fillText(character, left + metrics.left, top + metrics.ascent);
-}
-
-function redrawO18Canvas(animation) {
-    const context = animation.context;
-    context.clearRect(0, 0, 815 * O18_GRAPH_SCALE, 688 * O18_GRAPH_SCALE);
-    for (let index = 0; index < animation.visible; index++) {
-        drawO18Character(animation, animation.data.nodes[index]);
-    }
-}
-
-function configureO18Canvas(animation) {
-    const canvas = animation.graph.querySelector("canvas");
-    const pixelScale = O18_GRAPH_SCALE * (window.devicePixelRatio || 1);
-    const width = Math.round(815 * pixelScale);
-    const height = Math.round(688 * pixelScale);
-    const font = getComputedStyle(document.getElementById("o18")).font;
-    if (canvas.width === width && canvas.height === height && animation.font === font) {
-        return;
-    }
-
-    canvas.width = width;
-    canvas.height = height;
-    const context = animation.context;
-    context.setTransform(width / (815 * O18_GRAPH_SCALE), 0, 0, height / (688 * O18_GRAPH_SCALE), 0, 0);
-    context.fillStyle = "#551A8B";
-    context.font = font;
-    animation.font = font;
-    animation.glyphMetrics = {};
-    for (const character of ["o", "."]) {
-        const metrics = context.measureText(character);
-        animation.glyphMetrics[character] = {
-            left: metrics.actualBoundingBoxLeft,
-            ascent: metrics.actualBoundingBoxAscent,
-            width: metrics.actualBoundingBoxLeft + metrics.actualBoundingBoxRight,
-            height: metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent
-        };
-    }
-    if (animation.data) {
-        redrawO18Canvas(animation);
-    }
-}
-
 function animateO18Plant(animation, target, updateUrl = true) {
     cancelAnimationFrame(animation.frame);
     animation.target = target;
@@ -1349,26 +1303,19 @@ function animateO18Plant(animation, target, updateUrl = true) {
 
         while (animation.progress > 0 && animation.visible < nodes.length
             && nodes[animation.visible][4] <= threshold) {
-            const node = nodes[animation.visible];
-            if (animation.page !== "o18") {
-                const [x, y, width, height] = node;
-                context.drawImage(animation.data.image, x, y, width, height, x, y, width, height);
-            }
+            const [x, y, width, height] = nodes[animation.visible];
+            context.drawImage(animation.data.image, x, y, width, height, x, y, width, height);
             animation.visible++;
             changed = true;
         }
         while (animation.visible > 0 && (animation.progress === 0
             || nodes[animation.visible - 1][4] > threshold)) {
             animation.visible--;
-            if (animation.page !== "o18") {
-                const [x, y, width, height] = nodes[animation.visible];
-                context.clearRect(x, y, width, height);
-            }
+            const [x, y, width, height] = nodes[animation.visible];
+            context.clearRect(x, y, width, height);
             changed = true;
         }
-        if (changed && animation.page === "o18") {
-            redrawO18Canvas(animation);
-        } else if (changed) {
+        if (changed) {
             context.globalCompositeOperation = "source-in";
             context.fillStyle = "#551A8B";
             context.fillRect(0, 0, animation.data.width, animation.data.height);
@@ -1416,23 +1363,44 @@ function positionO18Graph() {
         graph.style.height = `${height * O18_GRAPH_SCALE}px`;
         graph.style.left = `${anchorX - rootX * O18_GRAPH_SCALE}px`;
         graph.style.top = `${link.top - height * O18_GRAPH_SCALE}px`;
-        if (persistentO18Animation && persistentO18Animation.graph === graph) {
-            configureO18Canvas(persistentO18Animation);
-        }
     });
+}
+
+function closePersistentO18(animation, updateUrl = true) {
+    if (animation.flashing) {
+        return;
+    }
+    if (!animation.data) {
+        animation.graph.remove();
+        persistentO18Animation = null;
+        document.getElementById("o18").classList.remove("active");
+        if (updateUrl && getPageFromUrl() === "o18") {
+            updatePageUrl(o18PreviousRoute);
+        }
+        return;
+    }
+
+    cancelAnimationFrame(animation.frame);
+    animation.flashing = true;
+    animation.graph.classList.add("flash-red");
+    animation.graph.addEventListener("animationend", () => {
+        animation.graph.classList.remove("flash-red");
+        animation.flashing = false;
+        if (persistentO18Animation === animation) {
+            animateO18Plant(animation, 0, updateUrl);
+        }
+    }, { once: true });
 }
 
 function togglePersistentO18(link, updateUrl = true) {
     if (persistentO18Animation) {
-        if (persistentO18Animation.data) {
-            animateO18Plant(persistentO18Animation, persistentO18Animation.target ? 0 : 1, updateUrl);
+        if (persistentO18Animation.flashing) {
+            return;
+        }
+        if (persistentO18Animation.data && !persistentO18Animation.target) {
+            animateO18Plant(persistentO18Animation, 1, updateUrl);
         } else {
-            persistentO18Animation.graph.remove();
-            persistentO18Animation = null;
-            link.classList.remove("active");
-            if (updateUrl && getPageFromUrl() === "o18") {
-                updatePageUrl(o18PreviousRoute);
-            }
+            closePersistentO18(persistentO18Animation, updateUrl);
         }
         return;
     }
@@ -1460,7 +1428,6 @@ function togglePersistentO18(link, updateUrl = true) {
         frame: 0
     };
     persistentO18Animation = animation;
-    configureO18Canvas(animation);
     if (updateUrl) {
         updatePageUrl("o18");
     }
@@ -1481,24 +1448,21 @@ function togglePersistentO18(link, updateUrl = true) {
 
 document.addEventListener("click", (event) => {
     const animation = persistentO18Animation;
-    if (!animation || !animation.data || event.target.closest("nav, #right-text")) {
+    if (!animation || !animation.data || event.target.closest("nav a, #right-text")) {
         return;
     }
     const bounds = animation.graph.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) * animation.data.width * O18_GRAPH_SCALE / bounds.width;
-    const y = (event.clientY - bounds.top) * animation.data.height * O18_GRAPH_SCALE / bounds.height;
-    const hitCharacter = animation.data.nodes.some((node, index) => {
-        if (index >= animation.visible) {
-            return false;
-        }
-        const character = getO18CharacterBounds(animation, node);
-        return x >= character.left && x < character.left + character.metrics.width
-            && y >= character.top && y < character.top + character.metrics.height;
-    });
+    const x = Math.floor((event.clientX - bounds.left) * animation.data.width / bounds.width);
+    const y = Math.floor((event.clientY - bounds.top) * animation.data.height / bounds.height);
+    const hitCharacter = animation.data.nodes.some(([nodeX, nodeY, width, height], index) =>
+        index < animation.visible
+        && x >= nodeX && x < nodeX + width
+        && y >= nodeY && y < nodeY + height
+    );
     if (hitCharacter) {
         event.preventDefault();
         event.stopPropagation();
-        animateO18Plant(animation, 0);
+        closePersistentO18(animation);
     }
 }, true);
 
@@ -1618,6 +1582,20 @@ function fitSubNavigation() {
     const viewportWidth = window.visualViewport
         ? Math.min(window.innerWidth, window.visualViewport.width)
         : window.innerWidth;
+    const mainNav = document.getElementById("main-nav");
+    const mainItems = Array.from(mainNav.querySelectorAll("a"));
+    if (mainItems.length) {
+        const staticItem = mainNav.querySelector(".nav-static");
+        const gap = parseFloat(getComputedStyle(mainNav).gap);
+        const margin = parseFloat(getComputedStyle(mainItems[0]).marginRight);
+        mainNav.style.setProperty("--main-end-reserve", `${staticItem.getBoundingClientRect().width + gap - margin}px`);
+        const firstRowTop = mainItems[0].getBoundingClientRect().top;
+        const lastRowTop = mainItems[mainItems.length - 1].getBoundingClientRect().top;
+        const firstRowItems = mainItems.filter((item) => item.getBoundingClientRect().top === firstRowTop);
+        const lastFirstRowItem = firstRowItems[firstRowItems.length - 1];
+        staticItem.style.left = `${lastFirstRowItem.getBoundingClientRect().right - mainNav.getBoundingClientRect().left + gap}px`;
+        document.getElementById("sub-nav").style.top = `${47 + lastRowTop - firstRowTop}px`;
+    }
 
     subNavs.forEach((subNav) => {
         if (window.getComputedStyle(subNav).display === "none") {

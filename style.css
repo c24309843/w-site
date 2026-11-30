@@ -49,11 +49,38 @@ nav {
     padding: 10px;
 }
 
-@media (max-width: 1100px) {
-    #main-nav {
-        gap: 13px;
-        white-space: nowrap;
-    }
+#main-nav {
+    display: block;
+    right: 60px;
+    padding-left: 48px;
+    text-indent: -38px;
+    pointer-events: none;
+}
+
+#main-nav::before {
+    content: "";
+    float: right;
+    width: var(--main-end-reserve, 2.2em);
+    height: 1em;
+}
+
+#main-nav > a,
+#main-nav > .nav-static {
+    display: inline-block;
+    white-space: nowrap;
+    text-indent: 0;
+}
+
+#main-nav > a {
+    margin-right: 21px;
+    margin-bottom: 4px;
+    pointer-events: auto;
+}
+
+#main-nav > .nav-static {
+    position: absolute;
+    top: 10px;
+    left: 10px;
 }
 
 nav a.active,
@@ -587,6 +614,10 @@ nav .nav-static {
 
 #overlay .o18-graph.flash-red {
     animation: o18-plant-flash 600ms ease-in-out 2;
+}
+
+#persistent-o18-graph.flash-red {
+    animation: o18-plant-flash 600ms ease-in-out;
 }
 
 #overlay .o18-graph:active,
