@@ -1659,7 +1659,7 @@ function closeYDrawing(animation) {
 
 function retractYDrawingOnNavigation() {
     const animation = persistentYAnimation;
-    if ((currentPage !== "thoughts" && currentPage !== "w" && currentPage !== "c------" && currentPage !== "links" && currentPage !== "e") || !animation) {
+    if ((currentPage !== "thoughts" && currentPage !== "w" && currentPage !== "c------" && currentPage !== "links" && currentPage !== "e" && currentPage !== "side-mirror") || !animation) {
         return;
     }
     animation.nextDrawing = null;
@@ -2353,6 +2353,7 @@ function showPage(page, link, updateUrl = true) {
 
         if (page === "side-mirror") {
             showMirrorSubcategory("1", document.getElementById("mirror-1"), false);
+            openYDrawing("mirror");
         }
 
         /* thoughts */
